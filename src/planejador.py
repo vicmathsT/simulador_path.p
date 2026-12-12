@@ -14,9 +14,17 @@ Gradiente (derivado à mão, regra da cadeia):
 
     ∇U = k_atr·(p - B) + k_rep·∇f + μ·max(0, f - C̃)·∇f
 
-Atualização do gradiente descendente (passo de comprimento fixo = velocidade constante):
+Atualização do gradiente descendente:
 
-    p_{k+1} = p_k - α · ∇U / |∇U|
+    d_k     = média móvel (momento) das direções -∇U / |∇U|
+    e_k     = d_k + w(p_k) / V           o vento w empurra o drone (V = velocidade no ar)
+    α_k     = argmin φ(α) = U(p_k + α·e_k),  α ∈ [α_max/10, α_max]
+    p_{k+1} = p_k + α_k · e_k
+
+O tamanho do passo α_k vem de uma minimização em uma variável (busca da seção áurea,
+Cálculo I): perto de um morro o passo encolhe antes de entrar na região proibida.
+Como o vento desloca o drone, a iteração seguinte recalcula -∇U a partir da posição
+real e corrige a rota (realimentação).
 
 A penalidade quadrática é a versão numérica da otimização condicionada:
 quanto maior μ, mais o caminho respeita a altitude máxima de segurança C
@@ -25,11 +33,18 @@ quanto maior μ, mais o caminho respeita a altitude máxima de segurança C
 
 import numpy as np
 
+from calculo import minimo_secao_aurea
+
 
 class PlanejadorGradiente:
     def __init__(self, terreno, k_atr=1.0, k_rep=4.0, mu=60.0, altitude_max=1.0, margem=0.15,
-                 passo=0.05, momento=0.7, max_iter=3000):
+                 passo=0.05, momento=0.7, max_iter=3000, busca_linear=True, vento=None,
+                 velocidade_ar=5.0):
         self.terreno = terreno
+        self.busca_linear = busca_linear
+        self.vento = vento                 # campo w(x, y) ou None
+        self.V = velocidade_ar             # velocidade do drone em relação ao ar [m/s]
+        self.passos = []                   # α_k usado em cada iteração
         self.momento = momento
         self.k_atr = k_atr
         self.k_rep = k_rep
@@ -63,10 +78,12 @@ class PlanejadorGradiente:
         destino = np.array(destino, dtype=float)
         caminho = [p.copy()]
         normas = []
+        escapando = False
         melhor_dist = np.inf
         sem_progresso = 0
         lado = 0.0                  # lado escolhido para contornar um mínimo local
         velocidade = np.zeros(2)    # termo de momento
+        self.passos = []
 
         for _ in range(self.max_iter):
             dist = float(np.hypot(*(p - destino)))
@@ -89,7 +106,8 @@ class PlanejadorGradiente:
                 lado = 0.0
             else:
                 sem_progresso += 1
-            if norma < 1e-3 or sem_progresso > 20:
+            escapando = norma < 1e-3 or sem_progresso > 20
+            if escapando:
                 alvo = (destino - p) / dist
                 perpendicular = np.array([-alvo[1], alvo[0]])
                 if lado == 0.0:
@@ -105,7 +123,18 @@ class PlanejadorGradiente:
             velocidade = self.momento * velocidade + (1 - self.momento) * direcao
             nv = float(np.hypot(velocidade[0], velocidade[1]))
             if nv > 1e-9:
-                p = p + self.passo * velocidade / nv
+                e = velocidade / nv
+                if self.vento is not None:
+                    w = np.array(self.vento(p[0], p[1]), dtype=float)
+                    e = e + w / self.V      # deslocamento por unidade de α, já com o vento
+                alfa = self.passo
+                if self.busca_linear and not escapando:
+                    def phi(a):
+                        q = p + a * e
+                        return float(self.potencial(q[0], q[1], destino))
+                    alfa = minimo_secao_aurea(phi, 0.1 * self.passo, self.passo, tol=0.01 * self.passo)
+                self.passos.append(alfa)
+                p = p + alfa * e
             caminho.append(p.copy())
 
         return np.array(caminho), normas, False

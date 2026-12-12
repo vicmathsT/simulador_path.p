@@ -13,8 +13,9 @@ import time
 import numpy as np
 
 from astar import AStarPlanner2D
-from calculo import (comprimento_de_arco, comprimento_de_arco_3d, derivada_direcional,
-                     gradiente_numerico, integral_de_linha, integral_dupla)
+from calculo import (comprimento_de_arco, comprimento_de_arco_3d, curvatura, derivada_direcional,
+                     energia_do_voo, gradiente_numerico, integral_de_linha, integral_dupla,
+                     suavizar_bezier)
 from planejador import PlanejadorGradiente
 from terreno import Terreno
 
@@ -29,6 +30,10 @@ MORROS = [            # (cx, cy, altura, largura)
 INICIO = (1.0, 1.0)   # Ponto A
 DESTINO = (9.0, 9.0)  # Ponto B
 ALTITUDE_MAX = 0.8    # Restrição de segurança: f(x, y) <= C
+
+VELOCIDADE_AR = 5.0   # velocidade do drone em relação ao ar [m/s]
+POTENCIA_VOO = 150.0  # potência para manter o voo [W]
+MASSA = 1.5           # massa do drone [kg]
 
 
 def vento(x, y):
@@ -47,9 +52,14 @@ def relatorio(nome, caminho, terreno, tempo):
     print(f"  Pontos na trajetória:            {len(caminho)}")
     print(f"  Comprimento de arco no plano L:  {L:.3f} m")
     print(f"  Comprimento acompanhando relevo: {L3:.3f} m")
+    voo = energia_do_voo(caminho, terreno, vento, VELOCIDADE_AR, POTENCIA_VOO, MASSA)
     print(f"  Trabalho do vento ∫F·dr:          {W:+.3f} J  ({'a favor' if W > 0 else 'contra'})")
     print(f"  Altitude máxima sobrevoada:      {alturas.max():.3f}  (limite C = {ALTITUDE_MAX})")
-    print(f"  Tempo de cálculo:                {tempo * 1000:.1f} ms")
+    print(f"  Curvatura máxima κ:              {curvatura(caminho).max():.2f} rad/m")
+    print(f"  Tempo de voo T:                  {voo['tempo']:.2f} s")
+    print(f"  Energia gasta E = ∫P dt:         {voo['energia']:.1f} J")
+    if tempo is not None:
+        print(f"  Tempo de cálculo:                {tempo * 1000:.1f} ms")
 
 
 def main():
@@ -87,8 +97,9 @@ def main():
     # Planejamento
     # -----------------------------------------------------------------------
     t0 = time.perf_counter()
-    gd = PlanejadorGradiente(terreno, altitude_max=ALTITUDE_MAX)
-    caminho_gd, normas, chegou = gd.planejar(INICIO, DESTINO)
+    gd = PlanejadorGradiente(terreno, altitude_max=ALTITUDE_MAX, vento=vento, velocidade_ar=VELOCIDADE_AR)
+    caminho_bruto, normas, chegou = gd.planejar(INICIO, DESTINO)
+    caminho_gd = suavizar_bezier(caminho_bruto)
     t_gd = time.perf_counter() - t0
     if not chegou:
         print("\n[aviso] gradiente descendente não chegou ao destino (mínimo local?)")
@@ -99,7 +110,8 @@ def main():
     caminho_astar = astar.planning(INICIO, DESTINO)
     t_astar = time.perf_counter() - t0
 
-    relatorio("Gradiente Descendente (campo potencial)", caminho_gd, terreno, t_gd)
+    relatorio("Gradiente Descendente, rota bruta", caminho_bruto, terreno, None)
+    relatorio("Gradiente Descendente + Bézier (rota final)", caminho_gd, terreno, t_gd)
     if len(caminho_astar):
         relatorio("A* (linha de base da AV1)", caminho_astar, terreno, t_astar)
 
@@ -136,7 +148,8 @@ def main():
             n = np.hypot(g[0], g[1]) + 1e-9
             U_x[i, j], U_y[i, j] = -g[0] / n, -g[1] / n
     ax2.quiver(Xq, Yq, U_x, U_y, color="gray", alpha=0.6, width=0.003)
-    ax2.plot(caminho_gd[:, 0], caminho_gd[:, 1], "r-", linewidth=2.5, label="Gradiente descendente")
+    ax2.plot(caminho_bruto[:, 0], caminho_bruto[:, 1], color="orange", linewidth=1.2, label="GD, rota bruta")
+    ax2.plot(caminho_gd[:, 0], caminho_gd[:, 1], "r-", linewidth=2.5, label="GD + Bézier")
     if len(caminho_astar):
         ax2.plot(caminho_astar[:, 0], caminho_astar[:, 1], "b--", linewidth=1.8, label="A*")
     ax2.plot(*INICIO, "go", markersize=12, label="Início (A)")
@@ -156,7 +169,7 @@ def main():
     # 4) Perfil de altitude sobrevoada x restrição
     ax4 = fig.add_subplot(2, 2, 4)
     s_gd = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(caminho_gd, axis=0).T))])
-    ax4.plot(s_gd, terreno.altura(caminho_gd[:, 0], caminho_gd[:, 1]), "r-", label="Gradiente descendente")
+    ax4.plot(s_gd, terreno.altura(caminho_gd[:, 0], caminho_gd[:, 1]), "r-", label="GD + Bézier")
     if len(caminho_astar):
         s_as = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(caminho_astar, axis=0).T))])
         ax4.plot(s_as, terreno.altura(caminho_astar[:, 0], caminho_astar[:, 1]), "b--", label="A*")
