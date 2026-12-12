@@ -6,7 +6,7 @@
 * **Disciplina:** Cálculo III (com foco extensionista)
 * **Professor:** Rodrigo Duarte de Oliveira Tolêdo
 * **Período:** 2º Semestre / 2026
-* **Projeto de Extensão:** "Matemática em Código"
+* **Ação de Extensão:** "Aplicação do Cálculo como Ferramenta Computacional"
 
 ### 👥 Integrantes do Grupo
 * Deivison Corrêa Lima
@@ -170,8 +170,10 @@ de **menor energia entre as que respeitam C**. No cenário padrão a energia cai
 │   ├── planejador.py   # Campo potencial + gradiente descendente com busca linear e vento
 │   └── astar.py        # A* da AV1 (linha de base para comparação)
 ├── docs/
+│   ├── interface.png   # Captura da interface interativa (Streamlit)
 │   └── resultado.png   # Figura gerada pelo programa
 ├── Simul_Path.md       # Protótipo original da AV1 (A*)
+├── LICENSE             # Licença MIT
 ├── README.md
 └── requirements.txt
 ```
@@ -233,4 +235,9 @@ O cenário padrão (morros, A, B e C) fica no topo de `src/main.py`.
 Com passos pequenos a busca linear quase não age; com passos grandes ela é o que impede o drone de
 invadir a região f(x, y) > C.
 
+![Interface interativa](docs/interface.png)
+
 ![Resultado da simulação](docs/resultado.png)
+
+## 📄 Licença
+Código aberto sob a licença MIT: pode ser usado, modificado e redistribuído livremente, inclusive em sala de aula, desde que o aviso de copyright seja mantido. Veja o arquivo [LICENSE](LICENSE).
