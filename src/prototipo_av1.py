@@ -167,7 +167,7 @@ def main() -> None:
     ax.set_aspect("equal", adjustable="box")
     ax.set_xlabel("Eixo X [m]")
     ax.set_ylabel("Eixo Y [m]")
-    ax.set_title("Planejador de Trajetória 2D — Algoritmo A*")
+    ax.set_title("Planejador de Trajetória 2D: Algoritmo A*")
     ax.legend(loc="upper left")
     ax.grid(True, linestyle="--", alpha=0.5)
 
