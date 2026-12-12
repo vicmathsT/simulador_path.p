@@ -32,6 +32,21 @@ LADO = 10.0  # mapa de 10 x 10 m
 st.set_page_config(page_title="Planejador de Trajetórias para Drones", layout="wide")
 
 
+def _pagina_principal():
+    """A página principal é o restante deste arquivo; nada a fazer aqui."""
+
+
+# Duas páginas: a solução final (este arquivo) e o protótipo da AV1 (prototipo_av1.py).
+pagina = st.navigation([
+    st.Page(_pagina_principal, title="Planejador (AV2)", default=True),
+    st.Page(os.path.join(os.path.dirname(os.path.abspath(__file__)), "prototipo_av1.py"),
+            title="Protótipo AV1 (A*)", url_path="prototipo_av1"),
+])
+if pagina.title != "Planejador (AV2)":
+    pagina.run()
+    st.stop()
+
+
 # ===========================================================================
 # Cálculos (com cache: só refaz quando algum parâmetro muda)
 # ===========================================================================

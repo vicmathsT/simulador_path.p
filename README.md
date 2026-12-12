@@ -164,6 +164,7 @@ de **menor energia entre as que respeitam C**. No cenário padrão a energia cai
 ```text
 ├── src/
 │   ├── app.py          # Interface interativa (Streamlit)
+│   ├── prototipo_av1.py # Página "Protótipo AV1 (A*)" da interface
 │   ├── main.py         # Versão de terminal: cenário padrão, relatório e gráficos
 │   ├── terreno.py      # z = f(x, y), gradiente analítico e plano tangente
 │   ├── calculo.py      # Derivadas, seção áurea, arco, integrais, energia, Bézier e curvatura
@@ -195,7 +196,11 @@ pip install -r requirements.txt
 ```bash
 streamlit run src/app.py
 ```
-Na barra lateral é possível mover A e B, mudar C, editar os morros e ajustar k_atr, k_rep, μ, margem, passo
+A interface tem duas páginas, escolhidas no topo da barra lateral: **Planejador (AV2)**, a solução final, e
+**Protótipo AV1 (A\*)**, a versão da primeira etapa, com o A\* numa grade e obstáculos circulares em um mapa plano,
+mantida para mostrar o ponto de partida do projeto.
+
+Na página principal, na barra lateral é possível mover A e B, mudar C, editar os morros e ajustar k_atr, k_rep, μ, margem, passo
 máximo e momento, ligar ou desligar a busca linear e a suavização com Bézier, e mudar a intensidade do vento,
 a velocidade, a potência e a massa do drone, e ligar a escolha da rota de menor energia (ou fixar o peso k_E). O controle "Posição do drone" mostra a trajetória iteração por
 iteração, com a seta −∇U, o vento e o passo escolhido no ponto. As abas mostram a superfície 3D, a
