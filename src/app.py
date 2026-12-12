@@ -43,20 +43,28 @@ def campo_vento(fator):
     return w
 
 
-def criar_planejador(morros, C, k_atr, k_rep, mu, margem, passo, momento, busca, fator, V):
+def criar_planejador(morros, C, k_atr, k_rep, mu, margem, passo, momento, busca, fator, V,
+                     potencia, massa, k_E):
     return PlanejadorGradiente(Terreno(list(morros)), k_atr=k_atr, k_rep=k_rep, mu=mu,
                                altitude_max=C, margem=margem, passo=passo, momento=momento,
                                busca_linear=busca, vento=campo_vento(fator) if fator > 0 else None,
-                               velocidade_ar=V)
+                               velocidade_ar=V, potencia=potencia, massa=massa, k_energia=k_E)
 
 
 @st.cache_data(show_spinner=False)
-def planejar(morros, inicio, destino, *params):
+def planejar(morros, inicio, destino, economico, bezier, *params):
     gd = criar_planejador(morros, *params)
     t0 = time.perf_counter()
-    caminho, normas, chegou = gd.planejar(inicio, destino)
+    candidatos, escolhido = [], None
+    if economico:
+        caminho, normas, chegou, cands, escolhido = gd.planejar_economico(inicio, destino, suavizar=bezier)
+        candidatos = [{"Peso k_E": c["k_energia"], "Energia (J)": round(c["energia"], 1),
+                       "Tempo de voo (s)": round(c["tempo"], 2), "Altitude máx.": round(c["fmax"], 3),
+                       "Chegou": c["chegou"]} for c in cands]
+    else:
+        caminho, normas, chegou = gd.planejar(inicio, destino)
     tempo = time.perf_counter() - t0
-    return caminho, np.array(normas), chegou, tempo, np.array(gd.passos)
+    return caminho, np.array(normas), chegou, tempo, np.array(gd.passos), candidatos, escolhido
 
 
 @st.cache_data(show_spinner=False)
@@ -123,7 +131,7 @@ morros = tuple(
 st.sidebar.header("Gradiente descendente")
 k_atr = st.sidebar.slider("k_atr (atração ao destino)", 0.1, 5.0, 1.0, 0.1)
 k_rep = st.sidebar.slider("k_rep (repulsão do relevo)", 0.0, 20.0, 4.0, 0.5)
-mu = st.sidebar.slider("μ (peso da penalidade)", 0.0, 300.0, 60.0, 5.0)
+mu = st.sidebar.slider("μ (peso da penalidade)", 0.0, 300.0, 150.0, 5.0)
 margem = st.sidebar.slider("Margem de segurança", 0.0, 0.5, 0.15, 0.01)
 passo = st.sidebar.slider("Passo máximo α_max (m)", 0.01, 0.30, 0.05, 0.01)
 momento = st.sidebar.slider("Momento", 0.0, 0.95, 0.7, 0.05)
@@ -138,6 +146,11 @@ fator = st.sidebar.slider("Intensidade do vento", 0.0, 2.0, 1.0, 0.1,
 V = st.sidebar.slider("Velocidade do drone no ar V (m/s)", 3.0, 10.0, float(VELOCIDADE_AR), 0.5)
 potencia = st.sidebar.slider("Potência de voo P_voo (W)", 50.0, 300.0, float(POTENCIA_VOO), 10.0)
 massa = st.sidebar.slider("Massa do drone (kg)", 0.5, 5.0, float(MASSA), 0.1)
+economico = st.sidebar.checkbox("Escolher a rota de menor energia", value=True,
+                                help="Gera rotas com pesos k_E = 0; 0,5; 1 e 2 e fica com a de menor "
+                                     "energia que respeita C.")
+k_E = st.sidebar.slider("Peso da energia k_E", 0.0, 3.0, 0.0, 0.25, disabled=economico,
+                        help="Usado quando a escolha automática está desligada.")
 
 # ===========================================================================
 # Execução
@@ -146,12 +159,13 @@ inicio = (ax_, ay_)
 destino = (bx_, by_)
 terreno = Terreno(list(morros))
 w = campo_vento(fator)
-params = (C, k_atr, k_rep, mu, margem, passo, momento, busca, fator, V)
+params = (C, k_atr, k_rep, mu, margem, passo, momento, busca, fator, V, potencia, massa, k_E)
 gd = criar_planejador(morros, *params)
 m_as = None
 
 with st.spinner("Calculando a rota..."):
-    caminho, normas, chegou, tempo, passos = planejar(morros, inicio, destino, *params)
+    caminho, normas, chegou, tempo, passos, candidatos, escolhido = planejar(
+        morros, inicio, destino, economico, bezier, *params)
     final = suavizar_bezier(caminho) if bezier else caminho
     m_gd = metricas(final, terreno, w, V, potencia, massa)
     kmax_bruto = float(curvatura(caminho).max())
@@ -274,7 +288,7 @@ with aba_mapa:
         f"- **Vento w(p):** ({w_p[0]:+.2f}; {w_p[1]:+.2f}) m/s\n"
         f"- **Passo α_k escolhido:** " + (f"{alfa_k:.3f} m" if alfa_k is not None else "chegada")
     )
-    col_info.caption("A seta laranja é −∇U: a direção do próximo passo, antes do momento e do vento.")
+    col_info.caption("A seta laranja é −∇U: a direção do próximo passo, antes do custo de energia, do momento e do vento.")
     if m_as:
         col_info.subheader("A*")
         col_info.markdown(
@@ -366,6 +380,14 @@ with aba_voo:
         f"- **Energia da rota final:** {m_gd['voo']['energia']:.1f} J, sendo "
         f"{potencia * m_gd['voo']['tempo']:.1f} J para voar e {subida:.1f} J para subir o relevo"
     )
+
+    if candidatos:
+        st.subheader("Rotas candidatas")
+        st.caption("O rumo econômico só olha o próximo passo, então o planejador compara rotas inteiras: "
+                   "para cada peso k_E calcula E = ∫P dt e escolhe a menor entre as que respeitam C.")
+        for i, c in enumerate(candidatos):
+            c["Escolhida"] = "✔" if i == escolhido else ""
+        st.dataframe(candidatos, hide_index=True)
 
 with aba_calc:
     g_num = gradiente_numerico(terreno.altura, p[0], p[1])

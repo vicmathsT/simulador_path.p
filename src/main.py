@@ -97,9 +97,14 @@ def main():
     # Planejamento
     # -----------------------------------------------------------------------
     t0 = time.perf_counter()
-    gd = PlanejadorGradiente(terreno, altitude_max=ALTITUDE_MAX, vento=vento, velocidade_ar=VELOCIDADE_AR)
-    caminho_bruto, normas, chegou = gd.planejar(INICIO, DESTINO)
+    gd = PlanejadorGradiente(terreno, altitude_max=ALTITUDE_MAX, vento=vento, velocidade_ar=VELOCIDADE_AR,
+                             potencia=POTENCIA_VOO, massa=MASSA)
+    caminho_bruto, normas, chegou, candidatos, escolhido = gd.planejar_economico(INICIO, DESTINO)
     caminho_gd = suavizar_bezier(caminho_bruto)
+    print("\n=== Rotas candidatas (peso da energia k_E) ===")
+    for i, c in enumerate(candidatos):
+        marca = "  <- escolhida (menor energia que respeita C)" if i == escolhido else ""
+        print(f"  k_E = {c['k_energia']:.1f}: energia {c['energia']:.1f} J, altitude máx. {c['fmax']:.3f}{marca}")
     t_gd = time.perf_counter() - t0
     if not chegou:
         print("\n[aviso] gradiente descendente não chegou ao destino (mínimo local?)")

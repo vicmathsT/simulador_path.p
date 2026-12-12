@@ -48,6 +48,7 @@ implementada pela equipe em [`src/calculo.py`](src/calculo.py), [`src/terreno.py
 | Velocidade v(t) = r′(t) e tempo de voo com vento | Cálculo I | `calculo.tempos_de_voo`, `calculo.velocidade` |
 | Energia E = ∫P dt e dz/dt = ∇f · r′(t) | Cálculo I e III | `calculo.energia_do_voo` |
 | Curvas de Bézier e curvatura κ | Cálculo II e III | `calculo.suavizar_bezier`, `calculo.curvatura` |
+| Rota de menor energia (rumo econômico e escolha entre candidatas) | Cálculo I e III | `PlanejadorGradiente.direcao_economica`, `PlanejadorGradiente.planejar_economico` |
 | Integral de linha ∫F·dr (vento) | Cálculo III | `calculo.integral_de_linha` |
 | Integral dupla ∬f dA (volume) | Cálculo III | `calculo.integral_dupla` |
 
@@ -96,6 +97,9 @@ pₖ₊₁ = pₖ + αₖ · eₖ
   passo encolhe antes de entrar na região proibida.
 * **Vento:** desloca o drone a cada passo. Como a iteração seguinte recalcula −∇U a partir da posição real,
   a rota é corrigida automaticamente.
+* **Rumo econômico:** em vez de seguir exatamente −∇U, o drone escolhe o rumo d = (cos θ, sen θ) que
+  minimiza J(θ), equilibrando a descida de U com a energia gasta por metro (ver seção 5). θ também é
+  encontrado pela seção áurea.
 
 **Mínimos locais:** quando A, o centro de um morro e B estão alinhados, o drone fica preso num ponto onde a
 atração e a repulsão se anulam (∇U ≈ 0). O planejador detecta a falta de progresso e soma uma componente
@@ -111,7 +115,7 @@ B′(0) = 2(Pᵢ − M₀),   B′(1) = 2(M₁ − Pᵢ)
 ```
 
 As derivadas nas junções têm a mesma direção, então a rota fica sem bicos. O efeito é medido pela
-**curvatura** κ = |dθ/ds|, que cai de 8,55 para 1,73 rad/m no cenário padrão.
+**curvatura** κ = |dθ/ds|, que cai de 36,96 para 2,06 rad/m no cenário padrão.
 
 ### 5. Velocidade, Tempo de Voo e Energia
 O drone voa com velocidade V em relação ao ar, e o vento soma-se a ela: v_solo = v_ar + w. Para percorrer
@@ -129,6 +133,19 @@ E = ∫ P(t) dt,   P(t) = P_voo + m·g·max(0, dz/dt),   dz/dt = ∇f(r(t)) · r
 
 O drone voa a uma altura fixa acima do relevo, então gasta energia extra nas subidas. Os valores padrão
 (V = 5 m/s, P_voo = 150 W, m = 1,5 kg) ficam no topo de `src/main.py`.
+
+**Minimização da energia.** A energia gasta por metro de solo voando no rumo d, com velocidade no solo
+v = V·d + w, é
+
+```text
+ε(d) = P_voo / |v| + m·g·max(0, ∇f · v/|v|)          (vento a favor aumenta |v|; subir custa m·g por metro)
+J(θ) = −d · (−∇U/|∇U|) + k_E · ε(d) / ε₀,   ε₀ = P_voo / V
+```
+
+O rumo que minimiza J olha só o próximo passo e pode levar o drone para o lado errado de um morro. Por isso
+o planejador gera rotas candidatas com k_E = 0; 0,5; 1 e 2, suaviza cada uma, calcula E = ∫ P dt e fica com a
+de **menor energia entre as que respeitam C**. No cenário padrão a energia cai de 341,1 J (k_E = 0) para
+334,4 J (k_E = 2); sem vento, o rumo econômico chega a gastar 509 J, e a escolha fica com k_E = 0 (382 J).
 
 ### 6. Métricas da Trajetória
 * **Comprimento de arco:** L = ∫ √(x′(t)² + y′(t)²) dt, no plano e acompanhando o relevo (com z′(t)).
@@ -178,9 +195,9 @@ streamlit run src/app.py
 ```
 Na barra lateral é possível mover A e B, mudar C, editar os morros e ajustar k_atr, k_rep, μ, margem, passo
 máximo e momento, ligar ou desligar a busca linear e a suavização com Bézier, e mudar a intensidade do vento,
-a velocidade, a potência e a massa do drone. O controle "Posição do drone" mostra a trajetória iteração por
+a velocidade, a potência e a massa do drone, e ligar a escolha da rota de menor energia (ou fixar o peso k_E). O controle "Posição do drone" mostra a trajetória iteração por
 iteração, com a seta −∇U, o vento e o passo escolhido no ponto. As abas mostram a superfície 3D, a
-convergência, a velocidade v(t) e a energia ao longo do voo, o gráfico de φ(α) da busca linear e a
+convergência, a velocidade v(t), a energia ao longo do voo e a tabela de rotas candidatas, o gráfico de φ(α) da busca linear e a
 comparação entre o gradiente analítico e o numérico.
 
 **Versão de terminal:**
@@ -195,23 +212,23 @@ O cenário padrão (morros, A, B e C) fica no topo de `src/main.py`.
 
 | Métrica | Gradiente Descendente + Bézier | A* (AV1) |
 |---|---|---|
-| Comprimento de arco no plano | 12,06 m | 12,60 m |
-| Comprimento acompanhando o relevo | 12,31 m | 12,88 m |
-| Altitude máxima sobrevoada | 0,699 (≤ 0,8 ✔) | 0,774 (≤ 0,8 ✔) |
-| Curvatura máxima κ | 1,73 rad/m | 3,25 rad/m |
-| Tempo de voo | 2,20 s | 2,33 s |
-| Energia gasta ∫P dt | 340,6 J | 362,7 J |
-| Trabalho do vento ∫F·dr | +6,07 J | +5,41 J |
-| Tempo de cálculo | ~17 ms | ~10 ms |
+| Comprimento de arco no plano | 12,02 m | 12,60 m |
+| Comprimento acompanhando o relevo | 12,21 m | 12,88 m |
+| Altitude máxima sobrevoada | 0,671 (≤ 0,8 ✔) | 0,774 (≤ 0,8 ✔) |
+| Curvatura máxima κ | 2,06 rad/m | 3,25 rad/m |
+| Tempo de voo | 2,16 s | 2,33 s |
+| Energia gasta ∫P dt | 334,4 J | 362,7 J |
+| Trabalho do vento ∫F·dr | +6,90 J | +5,41 J |
+| Tempo de cálculo (4 rotas candidatas) | ~160 ms | ~11 ms |
 
-**Efeito da busca linear** (mesmo cenário, altitude máxima da rota antes da suavização):
+**Efeito da busca linear** (mesmo cenário, k_E = 0, altitude máxima da rota antes da suavização):
 
 | Passo máximo α_max | Passo fixo | Com busca linear |
 |---|---|---|
-| 0,05 m | 0,736 ✔ | 0,736 ✔ |
-| 0,10 m | 0,784 ✔ | 0,758 ✔ |
-| 0,20 m | 0,935 ✘ | 0,750 ✔ |
-| 0,30 m | 1,000 ✘ | 0,746 ✔ |
+| 0,05 m | 0,706 ✔ | 0,701 ✔ |
+| 0,10 m | 0,786 ✔ | 0,696 ✔ |
+| 0,20 m | 0,944 ✘ | 0,699 ✔ |
+| 0,30 m | 1,014 ✘ | 0,698 ✔ |
 
 Com passos pequenos a busca linear quase não age; com passos grandes ela é o que impede o drone de
 invadir a região f(x, y) > C.
