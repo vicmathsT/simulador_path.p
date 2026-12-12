@@ -21,6 +21,9 @@ acima de uma altitude de segurança **C**. O software modela o relevo como uma f
 z = f(x, y), constrói um **campo potencial** que atrai o drone ao destino e o repele do relevo, e encontra a
 rota por **Gradiente Descendente**. O resultado é comparado com o algoritmo A* do protótipo da AV1.
 
+A **interface interativa** (Streamlit) permite mover A e B, mudar a altitude C, editar os morros, ajustar os
+parâmetros do gradiente descendente e acompanhar o drone iteração por iteração.
+
 Toda a matemática (derivadas parciais, gradiente, comprimento de arco, integrais de linha e dupla) é
 implementada pela equipe em [`src/calculo.py`](src/calculo.py), [`src/terreno.py`](src/terreno.py) e
 [`src/planejador.py`](src/planejador.py). NumPy é usado só para aritmética de vetores e Matplotlib só para desenhar.
@@ -93,12 +96,14 @@ perpendicular para o lado de menor potencial, contornando o morro.
 ## 🛠️ Tecnologias e Dependências
 * **Linguagem:** Python 3.10+
 * **Plots:** Matplotlib 3.7+
+* **Interface interativa:** Streamlit 1.50+
 * **Vetores:** NumPy 1.24+
 
 ## 📂 Estrutura do Repositório
 ```text
 ├── src/
-│   ├── main.py         # Ponto de entrada: cenário, relatório e gráficos
+│   ├── app.py          # Interface interativa (Streamlit)
+│   ├── main.py         # Versão de terminal: cenário padrão, relatório e gráficos
 │   ├── terreno.py      # z = f(x, y), gradiente analítico e plano tangente
 │   ├── calculo.py      # Derivadas numéricas, arco, integral de linha e dupla
 │   ├── planejador.py   # Campo potencial + gradiente descendente
@@ -113,8 +118,8 @@ perpendicular para o lado de menor potencial, contornando o morro.
 ## 🚀 Como Executar o Projeto
 ### 1. Clonar o Repositório
 ```bash
-git clone https://github.com/[seu-usuario]/[nome-do-repositorio].git
-cd [nome-do-repositorio]
+git clone https://github.com/vicmathsT/simulador_path.p.git
+cd simulador_path.p
 ```
 ### 2. Instalar as Dependências
 ```bash
@@ -123,11 +128,20 @@ source venv/bin/activate  # No Windows use: venv\Scripts\activate
 pip install -r requirements.txt
 ```
 ### 3. Rodar a Aplicação
+**Interface interativa** (abre no navegador, em http://localhost:8501):
 ```bash
-python src/main.py            # janela interativa
+streamlit run src/app.py
+```
+Na barra lateral é possível mover A e B, mudar C, editar os morros e ajustar k_atr, k_rep, μ, margem, passo e
+momento. O controle "Posição do drone" mostra a trajetória iteração por iteração, com a seta −∇U, o gradiente
+no ponto e a comparação entre o gradiente analítico e o numérico.
+
+**Versão de terminal:**
+```bash
+python src/main.py            # relatório no terminal e janela com os gráficos
 python src/main.py --salvar   # salva docs/resultado.png
 ```
-O cenário (morros, A, B e C) fica no topo de `src/main.py`.
+O cenário padrão (morros, A, B e C) fica no topo de `src/main.py`.
 
 ## 📈 Exemplos de Uso e Resultados
 **Cenário padrão:** mapa 10 × 10 m, três morros, A = (1, 1), B = (9, 9), C = 0,8.
